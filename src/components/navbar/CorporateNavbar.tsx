@@ -2,13 +2,14 @@
 
 import { useState } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
-import { usePathname } from 'next/navigation'
-import { AnimatePresence, motion } from 'framer-motion'
+import { useRouter } from 'next/router'
+import { AnimatePresence, m } from 'framer-motion'
 import { Menu, X, Search, User } from 'lucide-react'
 import { cn } from '@/utils/theme'
 import { dropdown, dropdownItem, press } from '@/utils/motion'
-import { brandBar, brandIconButton, brandLogoLink, brandMobilePanel, brandPill, brandSearchInput } from './styles'
+import BrandMark from '@/components/BrandMark'
+import SampleNotice from '@/components/SampleNotice'
+import { brandBar, brandIconButton, brandMobilePanel, brandPill, brandSearchInput } from './styles'
 
 const navItems = [
   { name: 'Back Home', href: '/' },
@@ -23,14 +24,14 @@ const activePill = 'bg-white text-orange-700 hover:bg-white dark:bg-orange-50 da
 
 export default function CorporateNavbar() {
   const [open, setOpen] = useState(false)
-  const pathname = usePathname()
+  const router = useRouter()
+  const pathname = router.pathname
 
   return (
+    <>
     <header className={brandBar}>
       <div className="container mx-auto flex items-center justify-between gap-3 px-4 py-2.5">
-        <Link href="/" aria-label="talabat home" className={brandLogoLink}>
-          <Image src="/images/logo.png" alt="Talabat" width={120} height={40} className="h-10 w-auto" />
-        </Link>
+        <BrandMark variant="onBrand" />
 
         <nav aria-label="Corporate" className="hidden items-center gap-2 lg:flex">
           {navItems.map(item => {
@@ -48,24 +49,32 @@ export default function CorporateNavbar() {
           })}
         </nav>
 
-        <form role="search" onSubmit={e => e.preventDefault()} className="relative hidden w-full max-w-xs xl:flex">
+        <form
+          role="search"
+          onSubmit={e => {
+            e.preventDefault()
+            const q = String(new FormData(e.currentTarget).get('q') ?? '').trim()
+            void router.push({ pathname: '/restaurants', query: q ? { q } : {} })
+          }}
+          className="relative hidden w-full max-w-xs xl:flex"
+        >
           <label htmlFor="corporate-navbar-search" className="sr-only">
             Search
           </label>
           <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-white" aria-hidden="true" />
-          <input id="corporate-navbar-search" type="search" placeholder="Search..." className={brandSearchInput} />
+          <input name="q" id="corporate-navbar-search" type="search" placeholder="Search restaurants…" className={brandSearchInput} />
         </form>
 
         <div className="flex items-center gap-2">
-          <motion.button {...press} type="button" aria-label="Search" className={cn(brandIconButton, 'xl:hidden')}>
+          <Link href="/restaurants" aria-label="Search restaurants" className={cn(brandIconButton, 'xl:hidden')}>
             <Search className="h-5 w-5" aria-hidden="true" />
-          </motion.button>
+          </Link>
 
-          <motion.button {...press} type="button" aria-label="Account" className={brandIconButton}>
+          <Link href="/account" aria-label="Your account" className={brandIconButton}>
             <User className="h-5 w-5" aria-hidden="true" />
-          </motion.button>
+          </Link>
 
-          <motion.button
+          <m.button
             {...press}
             type="button"
             className={cn(brandIconButton, 'lg:hidden')}
@@ -75,13 +84,13 @@ export default function CorporateNavbar() {
             aria-controls="corporate-navbar-mobile"
           >
             {open ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
-          </motion.button>
+          </m.button>
         </div>
       </div>
 
       <AnimatePresence>
         {open && (
-          <motion.nav
+          <m.nav
             id="corporate-navbar-mobile"
             aria-label="Corporate mobile"
             initial="hidden"
@@ -94,7 +103,7 @@ export default function CorporateNavbar() {
               {navItems.map(item => {
                 const active = pathname === item.href
                 return (
-                  <motion.li key={item.href} variants={dropdownItem}>
+                  <m.li key={item.href} variants={dropdownItem}>
                     <Link
                       href={item.href}
                       onClick={() => setOpen(false)}
@@ -103,13 +112,15 @@ export default function CorporateNavbar() {
                     >
                       {item.name}
                     </Link>
-                  </motion.li>
+                  </m.li>
                 )
               })}
             </ul>
-          </motion.nav>
+          </m.nav>
         )}
       </AnimatePresence>
     </header>
+    <SampleNotice />
+    </>
   )
 }

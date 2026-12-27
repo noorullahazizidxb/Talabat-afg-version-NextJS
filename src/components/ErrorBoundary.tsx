@@ -2,11 +2,13 @@
 
 import React, { Component, ErrorInfo, ReactNode } from 'react'
 import { AlertTriangle, RefreshCw } from 'lucide-react'
-import { Button } from './ui/Button'
+import { primaryButton } from '../utils/ui'
 
 interface Props {
   children: ReactNode
   fallback?: ReactNode
+  /** A change (e.g. a new address) clears the error. */
+  resetKey?: string
 }
 
 interface State {
@@ -34,6 +36,10 @@ class ErrorBoundary extends Component<Props, State> {
     console.error('ErrorBoundary caught an error', error, errorInfo)
   }
 
+  public componentDidUpdate(previous: Props): void {
+    if (this.state.hasError && previous.resetKey !== this.props.resetKey) this.handleReset()
+  }
+
   private handleReset = (): void => {
     this.setState({ hasError: false, error: null, errorInfo: null })
   }
@@ -45,23 +51,20 @@ class ErrorBoundary extends Component<Props, State> {
       }
 
       return (
-        <div className="flex flex-col items-center justify-center min-h-[400px] p-6 text-center">
-          <div className="bg-error-50 dark:bg-error-900/20 p-3 rounded-full mb-4">
-            <AlertTriangle className="h-8 w-8 text-error-500" />
+        <div role="alert" className="flex flex-col items-center justify-center min-h-[400px] p-6 text-center">
+          <div className="bg-red-500/10 p-3 rounded-full mb-4">
+            <AlertTriangle className="h-8 w-8 text-red-700 dark:text-red-300" aria-hidden="true" />
           </div>
           <h2 className="text-xl font-semibold text-gray-900 dark:text-gray-100 mb-2">
             Something went wrong
           </h2>
           <p className="text-gray-600 dark:text-gray-400 max-w-md mb-6">
-            {this.state.error?.message || 'An unexpected error occurred'}
+            This page hit a problem. Try again, or reload if it keeps happening.
           </p>
-          <Button 
-            variant="primary" 
-            onClick={this.handleReset}
-            leftIcon={<RefreshCw className="h-4 w-4" />}
-          >
+          <button type="button" onClick={this.handleReset} className={primaryButton}>
+            <RefreshCw className="h-4 w-4" aria-hidden="true" />
             Try Again
-          </Button>
+          </button>
           
           {process.env.NODE_ENV === 'development' && this.state.errorInfo && (
             <details className="mt-6 text-left w-full max-w-2xl">

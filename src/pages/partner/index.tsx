@@ -1,8 +1,10 @@
 import React, { useState } from 'react'
+import Head from 'next/head'
+import Footer from '@/components/Footer'
 import CorporateNavbar from '@/components/navbar/CorporateNavbar'
-import { motion } from 'framer-motion'
+import { m } from 'framer-motion'
 import Image from 'next/image'
-import Link from 'next/link'
+import { env } from '@/config/env'
 
 export default function PartnerPage() {
   const [formData, setFormData] = useState({
@@ -23,41 +25,54 @@ export default function PartnerPage() {
     }))
   }
 
+  // There is no applications service, so the form drafts an email the applicant sends.
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault()
-    // In a real app, you would send this data to your backend
-    console.log('Form submitted:', formData)
-    alert('Thank you for your interest in becoming a partner! We will contact you soon.')
+    if (!env.partnerEmail) return
+    const body = [
+      `Business: ${formData.businessName} (${formData.businessType})`,
+      `Contact: ${formData.contactName}`,
+      `Email: ${formData.email}`,
+      `Phone: ${formData.phone}`,
+      `City: ${formData.city}`,
+      '',
+      formData.message,
+    ].join('\n')
+    window.location.href = `mailto:${env.partnerEmail}?subject=${encodeURIComponent(`Partner application: ${formData.businessName}`)}&body=${encodeURIComponent(body)}`
   }
 
   return (
-    <div className="min-h-screen bg-orange-50">
+    <div className="min-h-screen bg-orange-50 dark:bg-gray-950">
+      <Head>
+        <title>Become a partner — Talabat</title>
+      </Head>
       <CorporateNavbar />
+      <main id="main-content" tabIndex={-1}>
       
       {/* Hero Section */}
-      <section className="bg-orange-500 text-white py-16">
+      <section className="bg-orange-700 text-white py-16">
         <div className="container mx-auto px-4">
           <div className="flex flex-col md:flex-row items-center">
             <div className="md:w-1/2 mb-8 md:mb-0">
-              <motion.h1 
+              <m.h1 
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5 }}
                 className="text-4xl md:text-5xl font-bold mb-4"
               >
                 Become a partner
-              </motion.h1>
-              <motion.p
+              </m.h1>
+              <m.p
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.2 }}
                 className="text-lg mb-6"
               >
                 Reach more customers & achieve more growth. Make your next move with talabat.
-              </motion.p>
+              </m.p>
             </div>
             <div className="md:w-1/2">
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.5 }}
@@ -70,7 +85,7 @@ export default function PartnerPage() {
                   height={400}
                   className="w-full h-auto"
                 />
-              </motion.div>
+              </m.div>
             </div>
           </div>
         </div>
@@ -79,13 +94,19 @@ export default function PartnerPage() {
       {/* Registration Form */}
       <section className="py-16">
         <div className="container mx-auto px-4">
-          <div className="max-w-3xl mx-auto bg-white rounded-xl shadow-md p-8 border border-orange-100">
-            <h2 className="text-2xl font-bold text-gray-800 mb-6">Partner Registration</h2>
+          <div className="max-w-3xl mx-auto bg-white dark:bg-gray-900 rounded-xl shadow-md p-8 border border-orange-100 dark:border-gray-800">
+            <h2 className="text-2xl font-bold text-gray-800 dark:text-gray-100 mb-6">Partner Registration</h2>
             
-            <form onSubmit={handleSubmit} className="space-y-6">
+            {!env.partnerEmail && (
+              <p role="status" className="mb-6 rounded-md border border-orange-300 bg-orange-50 p-4 text-sm text-orange-950 dark:border-orange-800 dark:bg-orange-950 dark:text-orange-100">
+                Applications are not open yet.
+              </p>
+            )}
+            <form onSubmit={handleSubmit}>
+              <fieldset disabled={!env.partnerEmail} className="space-y-6 disabled:opacity-60">
               <div className="grid grid-cols-1 md:grid-cols-2 gap-6">
                 <div>
-                  <label htmlFor="businessName" className="block text-gray-700 mb-2">Business Name *</label>
+                  <label htmlFor="businessName" className="block text-gray-700 dark:text-gray-300 mb-2">Business Name *</label>
                   <input
                     type="text"
                     id="businessName"
@@ -93,12 +114,12 @@ export default function PartnerPage() {
                     value={formData.businessName}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="bg-white dark:bg-gray-900 w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 
                 <div>
-                  <label htmlFor="contactName" className="block text-gray-700 mb-2">Contact Name *</label>
+                  <label htmlFor="contactName" className="block text-gray-700 dark:text-gray-300 mb-2">Contact Name *</label>
                   <input
                     type="text"
                     id="contactName"
@@ -106,12 +127,12 @@ export default function PartnerPage() {
                     value={formData.contactName}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="bg-white dark:bg-gray-900 w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 
                 <div>
-                  <label htmlFor="email" className="block text-gray-700 mb-2">Email Address *</label>
+                  <label htmlFor="email" className="block text-gray-700 dark:text-gray-300 mb-2">Email Address *</label>
                   <input
                     type="email"
                     id="email"
@@ -119,12 +140,12 @@ export default function PartnerPage() {
                     value={formData.email}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="bg-white dark:bg-gray-900 w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 
                 <div>
-                  <label htmlFor="phone" className="block text-gray-700 mb-2">Phone Number *</label>
+                  <label htmlFor="phone" className="block text-gray-700 dark:text-gray-300 mb-2">Phone Number *</label>
                   <input
                     type="tel"
                     id="phone"
@@ -132,12 +153,12 @@ export default function PartnerPage() {
                     value={formData.phone}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="bg-white dark:bg-gray-900 w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 
                 <div>
-                  <label htmlFor="city" className="block text-gray-700 mb-2">City *</label>
+                  <label htmlFor="city" className="block text-gray-700 dark:text-gray-300 mb-2">City *</label>
                   <input
                     type="text"
                     id="city"
@@ -145,19 +166,19 @@ export default function PartnerPage() {
                     value={formData.city}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="bg-white dark:bg-gray-900 w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
                   />
                 </div>
                 
                 <div>
-                  <label htmlFor="businessType" className="block text-gray-700 mb-2">Business Type *</label>
+                  <label htmlFor="businessType" className="block text-gray-700 dark:text-gray-300 mb-2">Business Type *</label>
                   <select
                     id="businessType"
                     name="businessType"
                     value={formData.businessType}
                     onChange={handleChange}
                     required
-                    className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                    className="bg-white dark:bg-gray-900 w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
                   >
                     <option value="restaurant">Restaurant</option>
                     <option value="grocery">Grocery Store</option>
@@ -169,14 +190,14 @@ export default function PartnerPage() {
               </div>
               
               <div>
-                <label htmlFor="message" className="block text-gray-700 mb-2">Additional Information</label>
+                <label htmlFor="message" className="block text-gray-700 dark:text-gray-300 mb-2">Additional Information</label>
                 <textarea
                   id="message"
                   name="message"
                   value={formData.message}
                   onChange={handleChange}
                   rows={4}
-                  className="w-full px-4 py-2 border border-gray-300 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
+                  className="bg-white dark:bg-gray-900 w-full px-4 py-2 border border-gray-300 dark:border-gray-700 rounded-md focus:outline-none focus:ring-2 focus:ring-orange-500"
                 ></textarea>
               </div>
               
@@ -185,116 +206,70 @@ export default function PartnerPage() {
                   type="checkbox"
                   id="terms"
                   required
-                  className="h-4 w-4 text-orange-500 focus:ring-orange-500 border-gray-300 rounded"
+                  className="bg-white dark:bg-gray-900 h-4 w-4 text-orange-700 dark:text-orange-300 focus:ring-orange-500 border-gray-300 dark:border-gray-700 rounded"
                 />
-                <label htmlFor="terms" className="ml-2 block text-sm text-gray-700">
-                  I agree to the <a href="#" className="text-orange-500 hover:underline">Terms and Conditions</a> and <a href="#" className="text-orange-500 hover:underline">Privacy Policy</a>
+                <label htmlFor="terms" className="ml-2 block text-sm text-gray-700 dark:text-gray-300">
+                  I agree to be contacted about this application
                 </label>
               </div>
               
               <div>
                 <button
                   type="submit"
-                  className="w-full md:w-auto px-6 py-3 bg-orange-500 text-white font-medium rounded-md hover:bg-orange-600 transition-colors"
+                  disabled={!env.partnerEmail}
+                  className="w-full md:w-auto px-6 py-3 bg-orange-700 text-white font-medium rounded-md hover:bg-orange-800 transition-colors disabled:cursor-not-allowed disabled:opacity-60"
                 >
-                  Submit Application
+                  {env.partnerEmail ? 'Open email to apply' : 'Applications are not open yet'}
                 </button>
               </div>
+              </fieldset>
             </form>
           </div>
         </div>
       </section>
       
       {/* Why Partner With Us */}
-      <section className="py-12 bg-white">
+      <section className="py-12 bg-white dark:bg-gray-900">
         <div className="container mx-auto px-4">
-          <h2 className="text-3xl font-bold text-center text-gray-800 mb-12">Why Partner With talabat?</h2>
+          <h2 className="text-3xl font-bold text-center text-gray-800 dark:text-gray-100 mb-12">Why Partner With talabat?</h2>
           
           <div className="grid grid-cols-1 md:grid-cols-3 gap-8">
             <div className="text-center p-6">
-              <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="w-16 h-16 bg-orange-100 dark:bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-orange-700 dark:text-orange-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M17 20h5v-2a3 3 0 00-5.356-1.857M17 20H7m10 0v-2c0-.656-.126-1.283-.356-1.857M7 20H2v-2a3 3 0 015.356-1.857M7 20v-2c0-.656.126-1.283.356-1.857m0 0a5.002 5.002 0 019.288 0M15 7a3 3 0 11-6 0 3 3 0 016 0zm6 3a2 2 0 11-4 0 2 2 0 014 0zM7 10a2 2 0 11-4 0 2 2 0 014 0z" />
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-gray-800 mb-2">Reach More Customers</h3>
-              <p className="text-gray-600">Access millions of customers across the region and grow your business exponentially.</p>
+              <h3 className="text-xl font-semibold text-gray-800 dark:text-gray-100 mb-2">Reach More Customers</h3>
+              <p className="text-gray-600 dark:text-gray-300">Put your menu in front of people looking for food nearby.</p>
             </div>
             
             <div className="text-center p-6">
-              <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="w-16 h-16 bg-orange-100 dark:bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-orange-700 dark:text-orange-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M9 19v-6a2 2 0 00-2-2H5a2 2 0 00-2 2v6a2 2 0 002 2h2a2 2 0 002-2zm0 0V9a2 2 0 012-2h2a2 2 0 012 2v10m-6 0a2 2 0 002 2h2a2 2 0 002-2m0 0V5a2 2 0 012-2h2a2 2 0 012 2v14a2 2 0 01-2 2h-2a2 2 0 01-2-2z" />
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-gray-800 mb-2">Increase Revenue</h3>
-              <p className="text-gray-600">Our partners see an average of 30% increase in revenue after joining talabat.</p>
+              <h3 className="text-xl font-semibold text-gray-800 dark:text-gray-100 mb-2">Take more orders</h3>
+              <p className="text-gray-600 dark:text-gray-300">Offer delivery to customers who can’t visit you.</p>
             </div>
             
             <div className="text-center p-6">
-              <div className="w-16 h-16 bg-orange-100 rounded-full flex items-center justify-center mx-auto mb-4">
-                <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-orange-500" fill="none" viewBox="0 0 24 24" stroke="currentColor">
+              <div className="w-16 h-16 bg-orange-100 dark:bg-gray-800 rounded-full flex items-center justify-center mx-auto mb-4">
+                <svg xmlns="http://www.w3.org/2000/svg" className="h-8 w-8 text-orange-700 dark:text-orange-300" fill="none" viewBox="0 0 24 24" stroke="currentColor">
                   <path strokeLinecap="round" strokeLinejoin="round" strokeWidth={2} d="M13 10V3L4 14h7v7l9-11h-7z" />
                 </svg>
               </div>
-              <h3 className="text-xl font-semibold text-gray-800 mb-2">Powerful Tools</h3>
-              <p className="text-gray-600">Access our suite of business tools, analytics, and marketing support to optimize your operations.</p>
+              <h3 className="text-xl font-semibold text-gray-800 dark:text-gray-100 mb-2">Powerful Tools</h3>
+              <p className="text-gray-600 dark:text-gray-300">Manage your menu and follow your orders in one place.</p>
             </div>
           </div>
         </div>
       </section>
       
-      {/* Footer */}
-      <footer className="bg-orange-100 py-12">
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col md:flex-row justify-between">
-            <div className="mb-8 md:mb-0">
-              <Image 
-                src="/images/logo.png" 
-                alt="Talabat" 
-                width={120} 
-                height={40}
-                className="h-10 w-auto mb-4"
-              />
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-8">
-              <div>
-                <h3 className="font-bold text-gray-800 mb-4">General Inquiries</h3>
-                <ul className="space-y-2 text-gray-600">
-                  <li>How can we help you?</li>
-                  <li>info@talabat.com</li>
-                </ul>
-              </div>
-              <div>
-                <h3 className="font-bold text-gray-800 mb-4">Talabat</h3>
-                <ul className="space-y-2 text-gray-600">
-                  <li>About</li>
-                  <li>Careers</li>
-                  <li>Blog</li>
-                </ul>
-              </div>
-              <div>
-                <h3 className="font-bold text-gray-800 mb-4">Service</h3>
-                <ul className="space-y-2 text-gray-600">
-                  <li>Help</li>
-                  <li>Contact</li>
-                  <li>FAQs</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-          <div className="mt-12 pt-8 border-t border-orange-200 flex flex-col md:flex-row justify-between items-center">
-            <p className="text-gray-600 mb-4 md:mb-0">© {new Date().getFullYear()} Talabat. All rights reserved.</p>
-            <div className="flex space-x-4">
-              <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white">f</div>
-              <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white">t</div>
-              <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white">in</div>
-              <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white">ig</div>
-              <div className="w-8 h-8 rounded-full bg-orange-500 flex items-center justify-center text-white">yt</div>
-            </div>
-          </div>
-        </div>
-      </footer>
+      </main>
+
+      <Footer />
     </div>
   )
 }

@@ -1,12 +1,15 @@
-// store/locationStore.ts
 import { create } from 'zustand'
+import { createJSONStorage, persist } from 'zustand/middleware'
 
-type LocationStore = {
-  location: string
-  setLocation: (loc: string) => void
+export interface ChosenArea {
+  id: string
+  name: string
 }
 
-export const useLocationStore = create<LocationStore>((set) => ({
-  location: '',
-  setLocation: (loc) => set({ location: loc }),
-}))
+/** The delivery area picked on the home page. It preselects the address form; it doesn't filter restaurants. */
+export const useLocationStore = create<{ area: ChosenArea | null; setArea: (area: ChosenArea | null) => void }>()(
+  persist(set => ({ area: null, setArea: area => set({ area }) }), {
+    name: 'talabat-area',
+    storage: createJSONStorage(() => localStorage),
+  })
+)

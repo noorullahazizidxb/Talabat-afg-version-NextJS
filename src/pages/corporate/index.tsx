@@ -1,29 +1,37 @@
 import React from 'react'
+import Head from 'next/head'
+import Footer from '@/components/Footer'
 import CorporateNavbar from '@/components/navbar/CorporateNavbar'
-import { motion } from 'framer-motion'
+import { m } from 'framer-motion'
 import Image from 'next/image'
 import Link from 'next/link'
 import { useTheme, cn } from '@/utils/theme'
+import { useHydrated } from '@/hooks/useHydrated'
 
 export default function CorporatePage() {
   const { resolvedTheme } = useTheme()
-  const isDark = resolvedTheme === 'dark'
+  const hydrated = useHydrated()
+  const isDark = hydrated && resolvedTheme === 'dark'
   return (
     <div className={cn(
       "min-h-screen transition-colors duration-200",
-      isDark ? "bg-gray-900 text-white" : "bg-orange-50 text-gray-900"
+      isDark ? "bg-gray-900 text-white" : "bg-orange-50 dark:bg-gray-950 text-gray-900"
     )}>
+      <Head>
+        <title>Corporate — Talabat</title>
+      </Head>
       <CorporateNavbar />
+      <main id="main-content" tabIndex={-1}>
       
       {/* Hero Section */}
       <section className={cn(
         "text-white py-16 transition-colors duration-200",
-        isDark ? "bg-orange-900" : "bg-orange-500"
+        isDark ? "bg-orange-900" : "bg-orange-700"
       )}>
         <div className="container mx-auto px-4">
           <div className="flex flex-col md:flex-row items-center">
             <div className="md:w-1/2 mb-8 md:mb-0">
-              <motion.h1 
+              <m.h1 
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5 }}
@@ -34,18 +42,18 @@ export default function CorporatePage() {
                 <span className={cn(
                   isDark ? "text-lime-400" : "text-lime-300"
                 )}>So Are We.</span>
-              </motion.h1>
-              <motion.p
+              </m.h1>
+              <m.p
                 initial={{ opacity: 0, y: 20 }}
                 animate={{ opacity: 1, y: 0 }}
                 transition={{ duration: 0.5, delay: 0.2 }}
                 className="text-lg mb-6"
               >
-                Be part of a company that delivers. We're not just a food delivery app - we're on a mission to transform how people experience food.
-              </motion.p>
+                Be part of a company that delivers. We’re not just a food delivery app - we’re on a mission to transform how people experience food.
+              </m.p>
             </div>
             <div className="md:w-1/2">
-              <motion.div
+              <m.div
                 initial={{ opacity: 0, scale: 0.9 }}
                 animate={{ opacity: 1, scale: 1 }}
                 transition={{ duration: 0.5 }}
@@ -58,7 +66,7 @@ export default function CorporatePage() {
                   height={400}
                   className="w-full h-auto"
                 />
-              </motion.div>
+              </m.div>
             </div>
           </div>
         </div>
@@ -68,7 +76,7 @@ export default function CorporatePage() {
       <section className="py-16">
         <div className="container mx-auto px-4">
           <div className="grid grid-cols-1 md:grid-cols-2 gap-8 mb-12">
-            <motion.div
+            <m.div
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
@@ -85,8 +93,8 @@ export default function CorporatePage() {
                 height={400}
                 className="w-full h-auto"
               />
-            </motion.div>
-            <motion.div
+            </m.div>
+            <m.div
               initial={{ opacity: 0, y: 30 }}
               whileInView={{ opacity: 1, y: 0 }}
               viewport={{ once: true }}
@@ -103,43 +111,43 @@ export default function CorporatePage() {
                 height={400}
                 className="w-full h-auto"
               />
-            </motion.div>
+            </m.div>
           </div>
           
           <div className="text-center max-w-3xl mx-auto mb-12">
-            <motion.h2
+            <m.h2
               initial={{ opacity: 0 }}
               whileInView={{ opacity: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5 }}
               className={cn(
                 "text-3xl font-bold mb-6 transition-colors duration-200",
-                isDark ? "text-gray-100" : "text-gray-800"
+                isDark ? "text-gray-100" : "text-gray-800 dark:text-gray-100"
               )}
             >
               Big Dreams, Real Impact, and a Place to Grow
-            </motion.h2>
-            <motion.p
+            </m.h2>
+            <m.p
               initial={{ opacity: 0 }}
               whileInView={{ opacity: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.2 }}
-              className="text-gray-600 mb-4"
+              className="text-gray-600 dark:text-gray-300 mb-4"
             >
-              We're not just a food delivery platform - we're a tech company on a mission to transform how people experience food. Join our team of passionate innovators who are making a difference every day.
-            </motion.p>
-            <motion.p
+              We’re not just a food delivery platform - we’re a tech company on a mission to transform how people experience food. Join our team of passionate innovators who are making a difference every day.
+            </m.p>
+            <m.p
               initial={{ opacity: 0 }}
               whileInView={{ opacity: 1 }}
               viewport={{ once: true }}
               transition={{ duration: 0.5, delay: 0.3 }}
               className={cn(
                 "transition-colors duration-200",
-                isDark ? "text-gray-300" : "text-gray-600"
+                isDark ? "text-gray-300" : "text-gray-600 dark:text-gray-300"
               )}
             >
-              At Talabat, we're committed to creating an inclusive workplace where diverse talents thrive and grow. We offer competitive benefits, growth opportunities, and a vibrant culture that celebrates innovation.
-            </motion.p>
+              At Talabat, we’re committed to creating an inclusive workplace where diverse talents thrive and grow. We offer competitive benefits, growth opportunities, and a vibrant culture that celebrates innovation.
+            </m.p>
           </div>
         </div>
       </section>
@@ -147,14 +155,14 @@ export default function CorporatePage() {
       {/* CTA Section */}
       <section className="py-12 mb-12">
         <div className="container mx-auto px-4">
-          <motion.div
+          <m.div
             initial={{ opacity: 0, y: 30 }}
             whileInView={{ opacity: 1, y: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.5 }}
             className={cn(
               "rounded-xl p-12 text-center text-white transition-colors duration-200",
-              isDark ? "bg-orange-900" : "bg-orange-500"
+              isDark ? "bg-orange-900" : "bg-orange-700"
             )}
           >
             <h2 className="text-4xl font-bold mb-4">
@@ -166,113 +174,21 @@ export default function CorporatePage() {
               <br />
               TOGETHER?
             </h2>
-            <Link href="/careers">
-              <button className={cn(
+            <Link href="/corporate/careers" className={cn("inline-block ", 
                 "mt-6 px-6 py-3 rounded-full font-bold transition-colors",
                 isDark 
                   ? "bg-lime-400 text-orange-900 hover:bg-lime-500" 
                   : "bg-lime-300 text-orange-800 hover:bg-lime-400"
               )}>
                 See our careers
-              </button>
-            </Link>
-          </motion.div>
+              </Link>
+          </m.div>
         </div>
       </section>
       
-      {/* Footer */}
-      <footer className={cn(
-        "py-12 transition-colors duration-200",
-        isDark ? "bg-gray-800" : "bg-orange-100"
-      )}>
-        <div className="container mx-auto px-4">
-          <div className="flex flex-col md:flex-row justify-between">
-            <div className="mb-8 md:mb-0">
-              <Image 
-                src="/images/logo.png" 
-                alt="Talabat" 
-                width={120} 
-                height={40}
-                className="h-10 w-auto mb-4"
-              />
-            </div>
-            <div className="grid grid-cols-2 md:grid-cols-3 gap-8">
-              <div>
-                <h3 className={cn(
-                  "font-bold mb-4 transition-colors duration-200",
-                  isDark ? "text-gray-200" : "text-gray-800"
-                )}>General Inquiries</h3>
-                <ul className={cn(
-                  "space-y-2 transition-colors duration-200",
-                  isDark ? "text-gray-400" : "text-gray-600"
-                )}>
-                  <li>How can we help you?</li>
-                  <li>info@talabat.com</li>
-                </ul>
-              </div>
-              <div>
-                <h3 className={cn(
-                  "font-bold mb-4 transition-colors duration-200",
-                  isDark ? "text-gray-200" : "text-gray-800"
-                )}>Talabat</h3>
-                <ul className={cn(
-                  "space-y-2 transition-colors duration-200",
-                  isDark ? "text-gray-400" : "text-gray-600"
-                )}>
-                  <li>About</li>
-                  <li>Careers</li>
-                  <li>Blog</li>
-                </ul>
-              </div>
-              <div>
-                <h3 className={cn(
-                  "font-bold mb-4 transition-colors duration-200",
-                  isDark ? "text-gray-200" : "text-gray-800"
-                )}>Service</h3>
-                <ul className={cn(
-                  "space-y-2 transition-colors duration-200",
-                  isDark ? "text-gray-400" : "text-gray-600"
-                )}>
-                  <li>Help</li>
-                  <li>Contact</li>
-                  <li>FAQs</li>
-                </ul>
-              </div>
-            </div>
-          </div>
-          <div className={cn(
-            "mt-12 pt-8 border-t flex flex-col md:flex-row justify-between items-center transition-colors duration-200",
-            isDark ? "border-gray-700" : "border-orange-200"
-          )}>
-            <p className={cn(
-              "mb-4 md:mb-0 transition-colors duration-200",
-              isDark ? "text-gray-400" : "text-gray-600"
-            )}>© {new Date().getFullYear()} Talabat. All rights reserved.</p>
-            <div className="flex space-x-4">
-              <div className={cn(
-                "w-8 h-8 rounded-full flex items-center justify-center text-white transition-colors duration-200",
-                isDark ? "bg-orange-700" : "bg-orange-500"
-              )}>f</div>
-              <div className={cn(
-                "w-8 h-8 rounded-full flex items-center justify-center text-white transition-colors duration-200",
-                isDark ? "bg-orange-700" : "bg-orange-500"
-              )}>t</div>
-              <div className={cn(
-                "w-8 h-8 rounded-full flex items-center justify-center text-white transition-colors duration-200",
-                isDark ? "bg-orange-700" : "bg-orange-500"
-              )}>in</div>
-              <div className={cn(
-                "w-8 h-8 rounded-full flex items-center justify-center text-white transition-colors duration-200",
-                isDark ? "bg-orange-700" : "bg-orange-500"
-              )}>ig</div>
-              <div className={cn(
-                "w-8 h-8 rounded-full flex items-center justify-center text-white transition-colors duration-200",
-                isDark ? "bg-orange-700" : "bg-orange-500"
-              )}>yt</div>
-            </div>
-          </div>
-        </div>
-      </footer>
+      </main>
+
+      <Footer />
     </div>
   )
 }

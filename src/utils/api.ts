@@ -1,142 +1,138 @@
-const DEV_API_URL = 'http://localhost:3001/api/v1';
+/**
+ * Backend client. The web session lives in HttpOnly cookies, so requests send
+ * `credentials: 'include'` and no token is ever stored in the browser.
+ */
+import type * as z from 'zod'
+import { env } from '@/config/env'
+
+export class ApiError extends Error {
+  constructor(
+    message: string,
+    readonly status: number,
+    readonly code?: string,
+    readonly fields: { field: string; message: string }[] = []
+  ) {
+    super(message)
+    this.name = 'ApiError'
+  }
+}
+
+export class ApiUnavailableError extends ApiError {
+  constructor(message = 'We can’t reach the ordering service. Check your connection and try again.') {
+    super(message, 0)
+    this.name = 'ApiUnavailableError'
+  }
+}
+
+export const isApiConfigured = env.apiUrl !== null
+
+type Method = 'GET' | 'POST' | 'PATCH' | 'DELETE'
+
+/** A server that never answers must end in an error the person can retry, not an endless spinner. */
+export const REQUEST_TIMEOUT_MS = 15_000
+
+interface Options<T> {
+  schema?: z.ZodType<T>
+  body?: unknown
+  params?: Record<string, string | number | boolean | undefined>
+  headers?: Record<string, string>
+}
+
+/** Routes whose 401 means "wrong credentials", not "session expired". */
+const NO_REFRESH = ['/auth/login', '/auth/register', '/auth/google', '/auth/refresh', '/auth/logout']
+
+async function send(method: Method, path: string, body?: unknown, extra?: Record<string, string>): Promise<Response> {
+  if (env.apiUrl === null) throw new ApiUnavailableError()
+  try {
+    return await fetch(`${env.apiUrl}${path}`, {
+      method,
+      credentials: 'include',
+      signal: AbortSignal.timeout?.(REQUEST_TIMEOUT_MS),
+      headers: body === undefined && !extra ? undefined : { ...(body === undefined ? {} : { 'Content-Type': 'application/json' }), ...extra },
+      body: body === undefined ? undefined : JSON.stringify(body),
+    })
+  } catch {
+    throw new ApiUnavailableError()
+  }
+}
+
+type Refresh = 'renewed' | 'expired' | 'failed'
+
+let refreshing: Promise<Refresh> | null = null
+let sessionExpired: () => void = () => {}
+
+/** Called when the server refuses the refresh token, i.e. the person is signed out. */
+export function onSessionExpired(listener: () => void) {
+  sessionExpired = listener
+}
 
 /**
- * Backend base URL. Falls back to the local NestJS server only in development, so a
- * deployment without NEXT_PUBLIC_API_URL never fires requests at the visitor's localhost;
- * callers then receive ApiUnavailableError and render their built-in demo data.
+ * Refresh tokens are single use, so concurrent callers share one attempt and
+ * tabs take turns through a Web Lock.
  */
-const BASE_URL: string | null =
-  process.env.NEXT_PUBLIC_API_URL ?? (process.env.NODE_ENV === 'development' ? DEV_API_URL : null);
-
-export class ApiUnavailableError extends Error {
-  constructor() {
-    super('The ordering service is not available right now. Please try again later.');
-    this.name = 'ApiUnavailableError';
+function refreshSession(): Promise<Refresh> {
+  const attempt = async (): Promise<Refresh> => {
+    const response = await send('POST', '/auth/refresh', {})
+    if (response.ok) return 'renewed'
+    return response.status === 401 ? 'expired' : 'failed'
   }
+  refreshing ??= (
+    typeof navigator !== 'undefined' && navigator.locks
+      ? navigator.locks.request('talabat-auth-refresh', attempt)
+      : attempt()
+  )
+    .catch((): Refresh => 'failed')
+    .finally(() => {
+      refreshing = null
+    })
+  return refreshing
 }
 
-function getToken(): string | null {
-  if (typeof window === 'undefined') return null;
-  try {
-    const raw = localStorage.getItem('talabat-user-storage');
-    if (!raw) return null;
-    const parsed = JSON.parse(raw);
-    return parsed?.state?.token ?? null;
-  } catch {
-    return null;
-  }
-}
+async function request<T>(method: Method, path: string, options: Options<T> = {}): Promise<T> {
+  const query = new URLSearchParams(
+    Object.entries(options.params ?? {})
+      .filter(([, value]) => value !== undefined)
+      .map(([key, value]) => [key, String(value)])
+  ).toString()
+  const url = query ? `${path}?${query}` : path
 
-async function request<T>(path: string, init: RequestInit = {}): Promise<T> {
-  if (BASE_URL === null) throw new ApiUnavailableError();
-  const token = getToken();
-  const res = await fetch(`${BASE_URL}${path}`, {
-    ...init,
-    headers: {
-      'Content-Type': 'application/json',
-      ...(token ? { Authorization: `Bearer ${token}` } : {}),
-      ...init.headers,
-    },
-  });
-  const json = await res.json();
-  if (!res.ok) throw new Error(json?.message ?? `Request failed: ${res.status}`);
-  return json as T;
+  let response = await send(method, url, options.body, options.headers)
+  if (response.status === 401 && !NO_REFRESH.includes(path)) {
+    const refreshed = await refreshSession()
+    if (refreshed === 'renewed') response = await send(method, url, options.body, options.headers)
+    else if (refreshed === 'expired') sessionExpired()
+    // Rate limited or unreachable: the session may well still be good.
+    else throw new ApiUnavailableError()
+  }
+
+  const payload = await response.json().catch(() => null)
+
+  if (!response.ok) {
+    const message =
+      response.status === 429
+        ? 'Too many attempts. Wait a minute and try again.'
+        : [payload?.message].flat().filter(Boolean).join('. ') || `Request failed (${response.status})`
+    throw new ApiError(message, response.status, payload?.code, payload?.errors ?? [])
+  }
+
+  const data = payload && typeof payload === 'object' && 'data' in payload && 'success' in payload ? payload.data : payload
+  if (!options.schema) return data as T
+
+  const parsed = options.schema.safeParse(data)
+  if (!parsed.success) {
+    console.error(`Unexpected response from ${method} ${path}`, parsed.error.issues)
+    throw new ApiError('The server sent something we didn’t understand.', response.status)
+  }
+  return parsed.data
 }
 
 export const api = {
-  get: <T>(path: string, params?: Record<string, string | number | boolean | undefined>) => {
-    const url = params
-      ? `${path}?${new URLSearchParams(
-          Object.fromEntries(
-            Object.entries(params)
-              .filter(([, v]) => v !== undefined)
-              .map(([k, v]) => [k, String(v)])
-          )
-        ).toString()}`
-      : path;
-    return request<T>(url);
-  },
-  post: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'POST', body: JSON.stringify(body) }),
-  patch: <T>(path: string, body: unknown) =>
-    request<T>(path, { method: 'PATCH', body: JSON.stringify(body) }),
-  delete: <T>(path: string) => request<T>(path, { method: 'DELETE' }),
-};
-
-// ─── Type-aligned response shapes (matches NestJS backend) ───────────────────
-
-export interface PaginatedResponse<T> {
-  data: T[];
-  meta: { total: number; page: number; limit: number; totalPages: number };
+  get: <T>(path: string, options?: Options<T>) => request<T>('GET', path, options),
+  post: <T>(path: string, body: unknown, options?: Options<T>) => request<T>('POST', path, { ...options, body }),
+  patch: <T>(path: string, body: unknown, options?: Options<T>) => request<T>('PATCH', path, { ...options, body }),
+  delete: <T>(path: string, options?: Options<T>) => request<T>('DELETE', path, options),
 }
 
-export interface ApiRestaurant {
-  id: string;
-  name: string;
-  nameAr?: string;
-  slug: string;
-  description?: string;
-  logoUrl?: string;
-  coverImageUrl?: string;
-  isOpen: boolean;
-  minOrderAmount: number;
-  deliveryFee: number;
-  freeDeliveryThreshold?: number;
-  estimatedDeliveryTime: number;
-  preparationTime: number;
-  rating: number;
-  reviewCount: number;
-  lat: number;
-  lng: number;
-  address: string;
-  acceptsCash: boolean;
-  acceptsCard: boolean;
-  area: { id: string; name: string; slug: string; city: string };
-  cuisines: { id: string; name: string; slug: string; imageUrl?: string }[];
-  distanceKm?: number;
-}
-
-export interface ApiCuisine {
-  id: string;
-  name: string;
-  nameAr?: string;
-  slug: string;
-  imageUrl?: string;
-  iconUrl?: string;
-  _count?: { restaurantCuisines: number };
-}
-
-export interface ApiMenuItem {
-  id: string;
-  name: string;
-  nameAr?: string;
-  description?: string;
-  price: number;
-  discountPrice?: number;
-  imageUrl?: string;
-  isAvailable: boolean;
-  isFeatured: boolean;
-  calories?: number;
-  allergens?: string;
-  tags?: string;
-  sortOrder: number;
-  addons: { id: string; groupName: string; optionName: string; price: number; isRequired: boolean; maxSelect: number }[];
-}
-
-export interface ApiMenuCategory {
-  id: string;
-  name: string;
-  nameAr?: string;
-  description?: string;
-  imageUrl?: string;
-  sortOrder: number;
-  items: ApiMenuItem[];
-}
-
-export interface ApiArea {
-  id: string;
-  name: string;
-  nameAr?: string;
-  slug: string;
-  city: string;
-}
+/** A readable message for any thrown value. */
+export const errorMessage = (error: unknown) =>
+  error instanceof ApiError ? error.message : 'Something went wrong. Please try again.'

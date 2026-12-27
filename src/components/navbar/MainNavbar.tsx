@@ -1,100 +1,116 @@
-'use client'
-
-import { useState } from 'react'
+import { useState, type FormEvent } from 'react'
 import Link from 'next/link'
-import Image from 'next/image'
-import { AnimatePresence, motion } from 'framer-motion'
-import { Menu, X, Search, User } from 'lucide-react'
-import { useRouter } from 'next/navigation'
-import { cn } from '@/utils/theme'
+import { useRouter } from 'next/router'
+import { AnimatePresence, m } from 'framer-motion'
+import { Menu, X, Search, User, Sun, Moon } from 'lucide-react'
+import BrandMark from '@/components/BrandMark'
+import CartButton from '@/components/cart/CartButton'
+import { useHydrated } from '@/hooks/useHydrated'
+import { cn, useTheme } from '@/utils/theme'
 import { dropdown, dropdownItem, press } from '@/utils/motion'
-import { brandBar, brandIconButton, brandLogoLink, brandMobilePanel, brandPill, brandSearchInput } from './styles'
+import { brandBar, brandIconButton, brandMobilePanel, brandPill, brandSearchInput } from './styles'
+
+const menuLinks = [
+  { label: 'Restaurants', href: '/restaurants' },
+  { label: 'Corporate', href: '/corporate' },
+  { label: 'Become a partner', href: '/partner' },
+]
 
 export default function MainNavbar() {
   const [open, setOpen] = useState(false)
   const router = useRouter()
+  const { resolvedTheme, toggleTheme } = useTheme()
+  const hydrated = useHydrated()
+  const isDark = hydrated && resolvedTheme === 'dark'
+  const themeLabel = isDark ? 'Switch to light theme' : 'Switch to dark theme'
+  const ThemeIcon = isDark ? Sun : Moon
 
-  const navActions = [
-    { label: 'Corporate', onSelect: () => router.push('/corporate') },
-    { label: 'Become a partner', onSelect: () => router.push('/partner') },
-  ]
+  const search = (event: FormEvent<HTMLFormElement>) => {
+    event.preventDefault()
+    const q = String(new FormData(event.currentTarget).get('q') ?? '').trim()
+    setOpen(false)
+    void router.push({ pathname: '/restaurants', query: q ? { q } : {} })
+  }
+
+  const searchForm = (id: string, className: string) => (
+    <form role="search" onSubmit={search} className={cn('relative w-full', className)}>
+      <label htmlFor={id} className="sr-only">
+        Search restaurants
+      </label>
+      <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-white" aria-hidden="true" />
+      <input name="q" id={id} type="search" maxLength={100} placeholder="Restaurants or cuisines…" className={brandSearchInput} />
+    </form>
+  )
 
   return (
     <header className={brandBar}>
       <div className="container mx-auto flex items-center justify-between gap-3 px-4 py-2.5">
-        <nav aria-label="Company" className="hidden items-center gap-3 md:flex">
-          {navActions.map(action => (
-            <motion.button key={action.label} {...press} type="button" onClick={action.onSelect} className={brandPill}>
-              {action.label}
-            </motion.button>
+        <BrandMark variant="onBrand" />
+
+        <nav aria-label="Main" className="hidden items-center gap-2 lg:flex">
+          {menuLinks.map(link => (
+            <Link key={link.href} href={link.href} className={cn(brandPill, 'whitespace-nowrap')}>
+              {link.label}
+            </Link>
           ))}
         </nav>
 
-        <Link
-          href="/"
-          aria-label="talabat home"
-          className={brandLogoLink}
-        >
-          <Image src="/images/logo.png" alt="Talabat" width={120} height={40} className="h-10 w-auto" />
-        </Link>
+        {searchForm('main-navbar-search', 'hidden max-w-md lg:flex')}
 
-        <form role="search" onSubmit={e => e.preventDefault()} className="relative mx-4 hidden w-full max-w-md md:flex">
-          <label htmlFor="main-navbar-search" className="sr-only">
-            Search for restaurants or food
-          </label>
-          <Search className="pointer-events-none absolute left-3 top-1/2 h-5 w-5 -translate-y-1/2 text-white" aria-hidden="true" />
-          <input
-            id="main-navbar-search"
-            type="search"
-            placeholder="Search for restaurants or food..."
-            className={brandSearchInput}
-          />
-        </form>
+        <div className="flex items-center gap-1 sm:gap-2">
+          <button type="button" onClick={toggleTheme} className={cn(brandIconButton, 'hidden sm:grid')} aria-label={themeLabel}>
+            <ThemeIcon className="h-5 w-5" aria-hidden="true" />
+          </button>
 
-        <div className="flex items-center gap-2">
-          <motion.button {...press} type="button" aria-label="Account" className={brandIconButton}>
+          <Link href="/account" aria-label="Your account" className={brandIconButton}>
             <User className="h-5 w-5" aria-hidden="true" />
-          </motion.button>
+          </Link>
 
-          <motion.button
+          <CartButton className={brandIconButton} />
+
+          <m.button
             {...press}
             type="button"
-            className={cn(brandIconButton, 'md:hidden')}
+            className={cn(brandIconButton, 'lg:hidden')}
             onClick={() => setOpen(v => !v)}
             aria-label={open ? 'Close menu' : 'Open menu'}
             aria-expanded={open}
             aria-controls="main-navbar-mobile"
           >
             {open ? <X className="h-5 w-5" aria-hidden="true" /> : <Menu className="h-5 w-5" aria-hidden="true" />}
-          </motion.button>
+          </m.button>
         </div>
       </div>
 
       <AnimatePresence>
         {open && (
-          <motion.nav
+          <m.div
             id="main-navbar-mobile"
-            aria-label="Company mobile"
             initial="hidden"
             animate="visible"
             exit="exit"
             variants={dropdown}
-            className={cn(brandMobilePanel, 'md:hidden')}
+            className={cn(brandMobilePanel, 'lg:hidden')}
           >
-            <ul className="container mx-auto space-y-2 px-4 py-3">
-              {navActions.map(action => (
-                <motion.li key={action.label} variants={dropdownItem}>
-                  <button
-                    type="button"
-                    onClick={action.onSelect}
-                    className={cn(brandPill, 'h-11 w-full justify-start px-4')}
-                  >
-                    {action.label}
-                  </button>
-                </motion.li>
-              ))}
-            </ul>
-          </motion.nav>
+            <div className="container mx-auto space-y-2 px-4 py-3">
+              {searchForm('main-navbar-menu-search', 'flex')}
+              <nav aria-label="Menu">
+                <ul className="space-y-2">
+                  {menuLinks.map(link => (
+                    <m.li key={link.href} variants={dropdownItem}>
+                      <Link href={link.href} className={cn(brandPill, 'h-11 w-full px-4')}>
+                        {link.label}
+                      </Link>
+                    </m.li>
+                  ))}
+                </ul>
+              </nav>
+              <button type="button" onClick={toggleTheme} className={cn(brandPill, 'h-11 w-full gap-2 px-4 sm:hidden')}>
+                <ThemeIcon className="h-5 w-5" aria-hidden="true" />
+                {themeLabel}
+              </button>
+            </div>
+          </m.div>
         )}
       </AnimatePresence>
     </header>

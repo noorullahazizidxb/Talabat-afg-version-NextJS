@@ -1,55 +1,53 @@
-'use client'
-
-import { useState, useEffect } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import Head from 'next/head'
 import Image from 'next/image'
 import Link from 'next/link'
-import { motion, AnimatePresence } from 'framer-motion'
+import dynamic from 'next/dynamic'
+import { useRouter } from 'next/router'
+import { m } from 'framer-motion'
 import {
   Star, Clock, Truck, MapPin, Plus, Minus,
-  ShoppingCart, Search, Tag,
+  Search, Tag, Store,
   Flame, ArrowLeft, ShoppingBag,
 } from 'lucide-react'
-import Header from '@/components/Header'
-import Footer from '@/components/Footer'
-import CartDrawer from '@/components/CartDrawer'
+import Layout from '@/components/Layout'
+import CartPill from '@/components/cart/CartPill'
+import AppDialog from '@/components/ui/AppDialog'
+import { EmptyState, ErrorState, Spinner } from '@/components/ui/Status'
 import { cn } from '@/utils/theme'
-import { api, ApiRestaurant, ApiMenuCategory, ApiMenuItem } from '@/utils/api'
-import { selectItemCount, useCartStore } from '@/store/cartStore'
-import { countSwap, fadeUp, floatUp, press, revealViewport, spring, staggerContainer } from '@/utils/motion'
-import { useRouter } from 'next/router'
+import { api, ApiError, isApiConfigured } from '@/utils/api'
+import { menuSchema, restaurantSchema, type ApiMenuCategory, type ApiMenuItem, type ApiRestaurant } from '@/utils/schemas'
+import { MAX_QUANTITY, selectItemCount, useCartStore, type CartAddon, type NewCartItem } from '@/store/cartStore'
+import { toCartRestaurant } from '@/utils/cartRestaurant'
+import { orderBlockReason } from '@/utils/restaurantRules'
+import { useHeaderHeight, useScrollSpy } from '@/hooks/useScrollSpy'
+import { useHydrated } from '@/hooks/useHydrated'
+import { useLoad } from '@/hooks/useLoad'
+import { DEMO_MENU, DEMO_RESTAURANTS } from '@/data/demoData'
+import { formatPrice, itemPrice } from '@/utils/pricing'
+import { countSwap, fadeUp, press, revealViewport, spring, staggerContainer } from '@/utils/motion'
+import { focusRing, primaryButton } from '@/utils/ui'
 
-// ─── Demo fallback data (shown when API is unavailable) ──────────────────────
-const FALLBACK_MENU: ApiMenuCategory[] = [
-  {
-    id: '1', name: 'Popular', nameAr: 'الأكثر طلباً', sortOrder: 0,
-    items: [
-      { id: 'i1', name: 'Signature Burger', description: 'Double beef patty, cheddar, caramelised onion', price: 45, isAvailable: true, isFeatured: true, sortOrder: 0, addons: [] },
-      { id: 'i2', name: 'Crispy Chicken Sandwich', description: 'Buttermilk fried chicken, pickles, sriracha mayo', price: 38, isAvailable: true, isFeatured: false, sortOrder: 1, addons: [] },
-      { id: 'i3', name: 'Truffle Fries', description: 'Shoestring fries, truffle oil, parmesan, herbs', price: 25, isAvailable: true, isFeatured: true, sortOrder: 2, addons: [] },
-    ],
-  },
-  {
-    id: '2', name: 'Starters', sortOrder: 1,
-    items: [
-      { id: 'i4', name: 'Soup of the Day', description: 'Ask your server for today\'s selection', price: 20, isAvailable: true, isFeatured: false, sortOrder: 0, addons: [] },
-      { id: 'i5', name: 'Garden Salad', description: 'Mixed greens, cherry tomatoes, cucumber, house vinaigrette', price: 28, isAvailable: true, isFeatured: false, sortOrder: 1, addons: [] },
-    ],
-  },
-  {
-    id: '3', name: 'Mains', sortOrder: 2,
-    items: [
-      { id: 'i6', name: 'Grilled Salmon', description: 'Atlantic salmon, lemon butter, seasonal vegetables', price: 75, discountPrice: 65, isAvailable: true, isFeatured: false, sortOrder: 0, addons: [] },
-      { id: 'i7', name: 'Ribeye Steak 300g', description: '300g aged ribeye, chimichurri, roasted potatoes', price: 120, isAvailable: true, isFeatured: false, sortOrder: 1, addons: [] },
-    ],
-  },
-  {
-    id: '4', name: 'Desserts', sortOrder: 3,
-    items: [
-      { id: 'i8', name: 'Chocolate Lava Cake', description: 'Warm chocolate cake, vanilla ice cream, berry coulis', price: 30, isAvailable: true, isFeatured: true, sortOrder: 0, addons: [] },
-    ],
-  },
-]
+// Only needed for items with options.
+const ItemOptionsDialog = dynamic(() => import('@/components/cart/ItemOptionsDialog'), { ssr: false })
+
+async function loadRestaurant(slug: string): Promise<{ restaurant: ApiRestaurant; menu: ApiMenuCategory[] } | null> {
+  if (!isApiConfigured) {
+    const restaurant = DEMO_RESTAURANTS.find(r => r.slug === slug)
+    return restaurant ? { restaurant, menu: DEMO_MENU } : null
+  }
+  const path = `/restaurants/${encodeURIComponent(slug)}`
+  try {
+    const [restaurant, menu] = await Promise.all([
+      api.get(path, { schema: restaurantSchema }),
+      api.get(`${path}/menu`, { schema: menuSchema }),
+    ])
+    return { restaurant, menu }
+  } catch (error) {
+    if (error instanceof ApiError && error.status === 404) return null
+    throw error
+  }
+}
 
 // ─── Sub-components ───────────────────────────────────────────────────────────
 
@@ -72,39 +70,41 @@ function StatPill({ icon: Icon, label }: { icon: React.ElementType; label: strin
   )
 }
 
-const focusRing = 'focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-[var(--theme-ring)]'
+interface MenuItemCardProps {
+  item: ApiMenuItem
+  /** Why the restaurant can't take orders, or `null`. */
+  blocked: string | null
+  onAdd: (item: ApiMenuItem) => void
+}
 
-function MenuItemCard({ item, restaurantId }: { item: ApiMenuItem; restaurantId: string }) {
-  const { addItem, updateItemQuantity, items } = useCartStore()
-  const inCart = items.find(i => i.id === item.id)
-
-  const handleAdd = () => {
-    addItem({
-      id: item.id,
-      name: item.name,
-      price: item.discountPrice ?? item.price,
-      quantity: 1,
-      restaurantId,
-      image: item.imageUrl,
-    })
-  }
-
-  const handleIncrement = () => {
-    if (inCart) addItem({ ...inCart, quantity: 1 })
-  }
-
-  const handleDecrement = () => {
-    if (inCart) updateItemQuantity(inCart.id, inCart.quantity - 1)
-  }
+function MenuItemCard({ item, blocked, onAdd }: MenuItemCardProps) {
+  const lines = useCartStore(state => state.lines)
+  const setQuantity = useCartStore(state => state.setQuantity)
+  const hydrated = useHydrated()
+  const own = hydrated ? lines.filter(line => line.itemId === item.id) : []
+  const quantity = own.reduce((sum, line) => sum + line.quantity, 0)
+  const unavailable = !item.isAvailable
+  // Items with add-ons can be in the cart several ways, so the stepper only covers plain items.
+  const stepper = quantity > 0 && item.addons.length === 0
+  // Adding swaps the button for the stepper (and back), which would drop keyboard focus.
+  const focusNext = useRef<'plus' | 'add' | null>(null)
+  const takeFocus = useCallback((which: 'plus' | 'add', node: HTMLButtonElement | null) => {
+    if (node && focusNext.current === which) {
+      focusNext.current = null
+      node.focus()
+    }
+  }, [])
+  const plusRef = useCallback((node: HTMLButtonElement | null) => takeFocus('plus', node), [takeFocus])
+  const addRef = useCallback((node: HTMLButtonElement | null) => takeFocus('add', node), [takeFocus])
 
   return (
-    <motion.li
+    <m.li
       variants={fadeUp}
       className={cn(
         'flex gap-4 rounded-2xl border p-4 transition-[border-color,box-shadow] duration-200',
         'border-[var(--theme-border)] bg-[var(--theme-surface)] hover:shadow-md',
-        inCart && 'border-orange-300 dark:border-orange-500/50',
-        !item.isAvailable && 'pointer-events-none opacity-50'
+        quantity > 0 && 'border-orange-300 dark:border-orange-500/50',
+        unavailable && 'opacity-60'
       )}
     >
       <div className="min-w-0 flex-1">
@@ -113,20 +113,23 @@ function MenuItemCard({ item, restaurantId }: { item: ApiMenuItem; restaurantId:
             <Flame className="h-3 w-3" aria-hidden="true" /> Popular
           </span>
         )}
-        <h4 className="text-sm font-semibold text-[var(--theme-text)]">{item.name}</h4>
+        <h3 className="text-sm font-semibold text-[var(--theme-text)]">{item.name}</h3>
         {item.description && (
           <p className="mt-0.5 line-clamp-2 text-xs leading-relaxed text-[var(--theme-text-muted)]">{item.description}</p>
         )}
         <div className="mt-2 flex flex-wrap items-center gap-x-2 gap-y-1">
           <span className="text-sm font-bold tabular-nums text-orange-700 dark:text-orange-300">
-            AED {(item.discountPrice ?? item.price).toFixed(2)}
+            {formatPrice(itemPrice(item))}
           </span>
-          {item.discountPrice && (
+          {itemPrice(item) < item.price && (
             <span className="text-xs tabular-nums text-[var(--theme-text-muted)] line-through">
-              AED {item.price.toFixed(2)}
+              {formatPrice(item.price)}
             </span>
           )}
-          {item.calories && (
+          {quantity > 0 && item.addons.length > 0 && (
+            <span className="text-xs font-semibold text-orange-700 dark:text-orange-300">{quantity} in cart</span>
+          )}
+          {!!item.calories && (
             <span className="text-xs text-[var(--theme-text-muted)]">{item.calories} kcal</span>
           )}
         </div>
@@ -138,50 +141,43 @@ function MenuItemCard({ item, restaurantId }: { item: ApiMenuItem; restaurantId:
             <Image src={item.imageUrl} alt="" fill className="object-cover" sizes="80px" />
           </div>
         )}
-        <AnimatePresence mode="popLayout" initial={false}>
-          {inCart ? (
-            <motion.div
-              key="stepper"
-              variants={countSwap}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              className="flex items-center rounded-full bg-orange-700 text-white shadow-sm"
-            >
-              <motion.button {...press} type="button" onClick={handleDecrement} aria-label={`Remove one ${item.name}`} className={cn('grid h-10 w-10 place-items-center rounded-full hover:bg-orange-800', focusRing)}>
-                <Minus className="h-4 w-4" aria-hidden="true" />
-              </motion.button>
-              <span className="relative inline-grid w-5 justify-center overflow-hidden text-sm font-bold tabular-nums" aria-live="polite">
-                <AnimatePresence mode="popLayout" initial={false}>
-                  <motion.span key={inCart.quantity} variants={countSwap} initial="hidden" animate="visible" exit="exit">
-                    {inCart.quantity}
-                  </motion.span>
-                </AnimatePresence>
-              </span>
-              <motion.button {...press} type="button" onClick={handleIncrement} aria-label={`Add one more ${item.name}`} className={cn('grid h-10 w-10 place-items-center rounded-full hover:bg-orange-800', focusRing)}>
-                <Plus className="h-4 w-4" aria-hidden="true" />
-              </motion.button>
-            </motion.div>
-          ) : (
-            <motion.button
-              key="add"
-              {...press}
-              variants={countSwap}
-              initial="hidden"
-              animate="visible"
-              exit="exit"
-              type="button"
-              onClick={handleAdd}
-              aria-label={`Add ${item.name} to cart`}
-              className={cn('flex h-10 items-center gap-1 rounded-full bg-orange-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-orange-800', focusRing)}
-            >
+        {unavailable ? (
+          <span className="text-xs font-semibold text-[var(--theme-text-muted)]">Sold out</span>
+        ) : stepper ? (
+          <m.div
+            variants={countSwap}
+            initial="hidden"
+            animate="visible"
+            className="flex items-center rounded-full bg-orange-700 text-white shadow-sm"
+          >
+            <button type="button" onClick={() => { if (quantity === 1) focusNext.current = 'add'; setQuantity(own[0].key, quantity - 1) }} aria-label={`Remove one ${item.name}`} className={cn('grid h-10 w-10 place-items-center rounded-full hover:bg-orange-800', focusRing)}>
+              <Minus className="h-4 w-4" aria-hidden="true" />
+            </button>
+            <span className="w-5 text-center text-sm font-bold tabular-nums" aria-live="polite">{quantity}</span>
+            <button ref={plusRef} type="button" onClick={() => setQuantity(own[0].key, quantity + 1)} disabled={blocked !== null || quantity >= MAX_QUANTITY} title={blocked ?? undefined} aria-label={`Add one more ${item.name}`} className={cn('grid h-10 w-10 place-items-center rounded-full hover:bg-orange-800 disabled:opacity-50', focusRing)}>
               <Plus className="h-4 w-4" aria-hidden="true" />
-              Add
-            </motion.button>
-          )}
-        </AnimatePresence>
+            </button>
+          </m.div>
+        ) : (
+          <m.button
+            {...press}
+            ref={addRef}
+            type="button"
+            onClick={() => {
+              if (item.addons.length === 0) focusNext.current = 'plus'
+              onAdd(item)
+            }}
+            disabled={blocked !== null}
+            title={blocked ?? undefined}
+            aria-label={`Add ${item.name} to cart`}
+            className={cn('flex h-10 items-center gap-1 rounded-full bg-orange-700 px-4 text-sm font-semibold text-white shadow-sm hover:bg-orange-800 disabled:cursor-not-allowed disabled:opacity-50', focusRing)}
+          >
+            <Plus className="h-4 w-4" aria-hidden="true" />
+            Add
+          </m.button>
+        )}
       </div>
-    </motion.li>
+    </m.li>
   )
 }
 
@@ -189,76 +185,102 @@ function MenuItemCard({ item, restaurantId }: { item: ApiMenuItem; restaurantId:
 
 export default function RestaurantDetailPage() {
   const router = useRouter()
-  const { slug } = router.query as { slug: string }
+  const slug = typeof router.query.slug === 'string' ? router.query.slug : null
+  const page = useLoad(slug, () => loadRestaurant(slug as string))
 
-  const [restaurant, setRestaurant] = useState<ApiRestaurant | null>(null)
-  const [menu, setMenu] = useState<ApiMenuCategory[]>([])
-  const [loading, setLoading] = useState(true)
-  const [activeCategory, setActiveCategory] = useState<string>('')
-  const [menuSearch, setMenuSearch] = useState('')
-  const [cartOpen, setCartOpen] = useState(false)
-  const totalItems = useCartStore(selectItemCount)
-
-  useEffect(() => {
-    if (!slug) return
-    setLoading(true)
-
-    Promise.all([
-      api.get<ApiRestaurant>(`/restaurants/${slug}`).catch(() => null),
-      api.get<ApiMenuCategory[]>(`/restaurants/${slug}/menu`).catch(() => null),
-    ]).then(([rest, m]) => {
-      if (rest) setRestaurant(rest)
-      const menuData = m ?? FALLBACK_MENU
-      setMenu(menuData)
-      setActiveCategory(menuData[0]?.id ?? '')
-      setLoading(false)
-    })
-  }, [slug])
-
-  const filteredMenu = menu.map(cat => ({
-    ...cat,
-    items: cat.items.filter(item =>
-      menuSearch === '' ||
-      item.name.toLowerCase().includes(menuSearch.toLowerCase()) ||
-      item.description?.toLowerCase().includes(menuSearch.toLowerCase())
-    ),
-  })).filter(cat => cat.items.length > 0)
-
-  if (loading) {
-    return (
-      <>
-        <Header />
-        <div className="min-h-screen bg-[var(--theme-background)]">
-          <div className="h-56 animate-pulse bg-[var(--theme-border)] motion-reduce:animate-none md:h-72" />
-          <div className="container mx-auto max-w-4xl px-4 py-8 space-y-4">
-            {[1, 2, 3].map(i => (
-              <div key={i} className="h-24 animate-pulse rounded-2xl bg-[var(--theme-border)] motion-reduce:animate-none" />
-            ))}
-          </div>
-        </div>
-        <Footer />
-      </>
-    )
+  if (page.status === 'ready' && page.data) {
+    // Keyed so search and tab state reset when moving between restaurants.
+    return <RestaurantMenu key={page.data.restaurant.id} {...page.data} />
   }
 
-  const displayRest = restaurant ?? {
-    id: slug, name: 'Restaurant', slug, rating: 4.7, reviewCount: 320,
-    estimatedDeliveryTime: 30, deliveryFee: 0, freeDeliveryThreshold: 50,
-    minOrderAmount: 20, isOpen: true, acceptsCash: true, acceptsCard: true,
-    address: 'Dubai, UAE', lat: 0, lng: 0, preparationTime: 15, cuisines: [],
-    area: { id: '', name: 'Dubai', slug: 'dubai', city: 'Dubai' },
-  } as unknown as ApiRestaurant
+  return (
+    <Layout>
+      <Head><title>Restaurant — Talabat</title></Head>
+      <div className="mx-auto max-w-2xl">
+        {page.status === 'loading' ? (
+          <Spinner label="Loading the menu…" />
+        ) : page.status === 'error' ? (
+          <ErrorState as="h1" message={page.message} onRetry={page.retry} />
+        ) : (
+          <EmptyState
+            as="h1"
+            icon={Store}
+            title="Restaurant not found"
+            action={<Link href="/restaurants" className={primaryButton}>Browse restaurants</Link>}
+          >
+            It may have closed or changed its address.
+          </EmptyState>
+        )}
+      </div>
+    </Layout>
+  )
+}
+
+function RestaurantMenu({ restaurant, menu }: { restaurant: ApiRestaurant; menu: ApiMenuCategory[] }) {
+  const router = useRouter()
+  const [menuSearch, setMenuSearch] = useState('')
+  const [choosing, setChoosing] = useState<ApiMenuItem | null>(null)
+  const [conflict, setConflict] = useState<{ item: NewCartItem; quantity: number } | null>(null)
+  const [announcement, setAnnouncement] = useState('')
+  const { add, replace, restaurant: cartRestaurant } = useCartStore()
+
+  const cartInfo = toCartRestaurant(restaurant)
+  const blocked = orderBlockReason(restaurant)
+
+  const headerHeight = useHeaderHeight()
+  const tabs = useRef<HTMLElement>(null)
+  const [tabsHeight, setTabsHeight] = useState(0)
+  useEffect(() => setTabsHeight(tabs.current?.offsetHeight ?? 0), [])
+  const spyOffset = headerHeight + tabsHeight
+  const activeSection = useScrollSpy(menu.map(cat => `cat-${cat.id}`), spyOffset)
+
+  // Keep the current tab in sight without touching the page's own scroll.
+  useEffect(() => {
+    const strip = tabs.current?.firstElementChild
+    const tab = strip?.querySelector<HTMLElement>('[aria-current="true"]')
+    if (!strip || !tab) return
+    strip.scrollTo?.({ left: tab.offsetLeft - (strip.clientWidth - tab.offsetWidth) / 2 })
+  }, [activeSection])
+
+  /** Says what happened, for people who can't see the cart change. */
+  const announce = (name: string) => {
+    const count = selectItemCount(useCartStore.getState())
+    setAnnouncement(`Added ${name}. ${count} item${count === 1 ? '' : 's'} in your cart.`)
+  }
+
+  const addToCart = (item: ApiMenuItem, addons: CartAddon[], quantity = 1) => {
+    const entry: NewCartItem = { itemId: item.id, name: item.name, unitPrice: itemPrice(item), image: item.imageUrl, addons }
+    if (add(cartInfo, entry, quantity) === 'conflict') setConflict({ item: entry, quantity })
+    else announce(item.name)
+  }
+
+  const onAdd = (item: ApiMenuItem) => (item.addons.length > 0 ? setChoosing(item) : addToCart(item, []))
+
+  const term = menuSearch.trim().toLowerCase()
+  const filteredMenu = menu
+    .map(cat => ({
+      ...cat,
+      items: cat.items.filter(
+        item => !term || item.name.toLowerCase().includes(term) || item.description?.toLowerCase().includes(term)
+      ),
+    }))
+    .filter(cat => cat.items.length > 0)
+
+  const displayRest = restaurant
 
   return (
-    <>
+    <Layout className="max-w-none p-0">
       <Head>
-        <title>{displayRest.name} — Talabat</title>
-        <meta name="description" content={displayRest.description ?? `Order from ${displayRest.name} on Talabat`} />
+        <title>{`${displayRest.name} — Talabat`}</title>
+        <meta key="description" name="description" content={displayRest.description ?? `Order from ${displayRest.name} on Talabat`} />
       </Head>
 
-      <Header />
-
-      <div className="min-h-screen bg-[var(--theme-background)]">
+      <div>
+        {!isApiConfigured && (
+          <p className="border-b border-[var(--theme-border)] bg-[var(--theme-surface-elevated)] px-4 py-2 text-center text-sm">
+            Sample menu — no ordering service is connected, so orders can’t be placed.
+          </p>
+        )}
         {/* Hero */}
         <div className="relative h-56 md:h-72 overflow-hidden bg-[var(--theme-surface-elevated)]">
           {displayRest.coverImageUrl ? (
@@ -269,15 +291,15 @@ export default function RestaurantDetailPage() {
           <div className="absolute inset-0 bg-gradient-to-t from-black/70 via-black/20 to-transparent" />
 
           <div className="absolute top-4 left-4">
-            <motion.button
+            <m.button
               {...press}
               type="button"
-              onClick={() => router.back()}
+              onClick={() => (window.history.length > 1 ? router.back() : void router.push('/restaurants'))}
               className="flex h-10 items-center gap-1.5 rounded-full bg-black/45 px-4 text-sm font-medium text-white backdrop-blur-sm transition-colors hover:bg-black/60 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-white"
             >
               <ArrowLeft className="h-4 w-4" aria-hidden="true" />
               Back
-            </motion.button>
+            </m.button>
           </div>
 
           <div className="absolute bottom-0 left-0 right-0 p-5">
@@ -288,7 +310,7 @@ export default function RestaurantDetailPage() {
                 </div>
               )}
               <div className="min-w-0 flex-1">
-                <h1 className="truncate text-2xl font-extrabold tracking-tight text-white drop-shadow-md md:text-4xl">{displayRest.name}</h1>
+                <h1 className="line-clamp-2 break-words text-2xl font-extrabold tracking-tight text-white drop-shadow-md md:text-4xl">{displayRest.name}</h1>
                 <div className="flex flex-wrap items-center gap-2 mt-1">
                   <span className={cn(
                     'text-xs font-semibold rounded-full px-2 py-0.5',
@@ -310,7 +332,7 @@ export default function RestaurantDetailPage() {
         {/* Stats bar */}
         <div className="border-b border-[var(--theme-border)] bg-[var(--theme-surface)]">
           <div className="container mx-auto max-w-4xl px-4">
-            <div className="-mx-4 flex items-center gap-3 overflow-x-auto px-4 py-3 [scrollbar-width:none]">
+            <div tabIndex={0} role="group" aria-label="Restaurant details" className="-mx-4 flex items-center gap-3 overflow-x-auto px-4 py-3 [scrollbar-width:none] focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-[var(--theme-ring)]">
               <RatingBadge rating={displayRest.rating} count={displayRest.reviewCount} />
               <div className="h-4 w-px shrink-0 bg-[var(--theme-border)]" aria-hidden="true" />
               <StatPill icon={Clock} label={`${displayRest.estimatedDeliveryTime} min`} />
@@ -318,9 +340,9 @@ export default function RestaurantDetailPage() {
                 icon={Truck}
                 label={displayRest.deliveryFee === 0
                   ? 'Free delivery'
-                  : `AED ${displayRest.deliveryFee} delivery`}
+                  : `${formatPrice(displayRest.deliveryFee)} delivery`}
               />
-              <StatPill icon={ShoppingBag} label={`Min AED ${displayRest.minOrderAmount}`} />
+              <StatPill icon={ShoppingBag} label={`Min ${formatPrice(displayRest.minOrderAmount)}`} />
               {displayRest.acceptsCash && <StatPill icon={Tag} label="Cash accepted" />}
               <div className="flex shrink-0 items-center gap-1.5 text-xs text-[var(--theme-text-muted)]">
                 <MapPin className="h-3.5 w-3.5" aria-hidden="true" />
@@ -331,6 +353,11 @@ export default function RestaurantDetailPage() {
         </div>
 
         <div className="container mx-auto max-w-4xl px-4 py-6">
+          {blocked && (
+            <p role="status" className="mb-4 rounded-xl border border-[var(--theme-border)] bg-[var(--theme-surface-elevated)] px-4 py-3 text-sm">
+              {blocked} You can look at the menu, but not order.
+            </p>
+          )}
           {/* Menu search */}
           <div className="relative mb-5">
             <label htmlFor="menu-search" className="sr-only">Search the menu</label>
@@ -353,20 +380,22 @@ export default function RestaurantDetailPage() {
           {/* Category tabs */}
           {menu.length > 1 && (
             <nav
+              ref={tabs}
               aria-label="Menu categories"
-              className="sticky top-[61px] z-20 -mx-4 mb-6 border-b border-[var(--theme-border)] bg-[var(--theme-background)]/90 px-4 py-2 backdrop-blur-md"
+              style={{ top: headerHeight }}
+              className="sticky z-20 -mx-4 mb-6 border-b border-[var(--theme-border)] bg-[var(--theme-background)]/90 px-4 py-2 backdrop-blur-md"
             >
-              <div className="flex gap-2 overflow-x-auto [scrollbar-width:none]">
+              <div className="relative flex gap-2 overflow-x-auto py-0.5 [scrollbar-width:none]">
                 {menu.map(cat => {
-                  const active = activeCategory === cat.id
+                  const active = activeSection === `cat-${cat.id}`
                   return (
                     <button
                       key={cat.id}
                       type="button"
                       aria-current={active ? 'true' : undefined}
                       onClick={() => {
-                        setActiveCategory(cat.id)
-                        document.getElementById(`cat-${cat.id}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
+                        const reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches
+                        document.getElementById(`cat-${cat.id}`)?.scrollIntoView({ behavior: reduced ? 'auto' : 'smooth', block: 'start' })
                       }}
                       className={cn(
                         'relative isolate h-10 shrink-0 rounded-full px-4 text-sm font-medium transition-colors duration-200',
@@ -377,7 +406,7 @@ export default function RestaurantDetailPage() {
                       )}
                     >
                       {active && (
-                        <motion.span
+                        <m.span
                           layoutId="menu-category-pill"
                           transition={spring.layout}
                           className="absolute inset-0 -z-10 rounded-full bg-orange-700 shadow-sm"
@@ -396,16 +425,16 @@ export default function RestaurantDetailPage() {
             {filteredMenu.length === 0 ? (
               <div className="py-12 text-center text-[var(--theme-text-muted)]" role="status">
                 <Search className="mx-auto mb-3 h-10 w-10 opacity-30" aria-hidden="true" />
-                <p>No items match your search</p>
+                <p>{menu.length === 0 ? 'The menu isn’t available yet.' : 'No items match your search'}</p>
               </div>
             ) : (
               filteredMenu.map(cat => (
-                <section key={cat.id} id={`cat-${cat.id}`} aria-labelledby={`cat-${cat.id}-title`} className="scroll-mt-32">
-                  <h3 id={`cat-${cat.id}-title`} className="mb-3 flex items-baseline gap-2 text-lg font-bold text-[var(--theme-text)]">
+                <section key={cat.id} id={`cat-${cat.id}`} aria-labelledby={`cat-${cat.id}-title`} style={{ scrollMarginTop: spyOffset }}>
+                  <h2 id={`cat-${cat.id}-title`} className="mb-3 flex items-baseline gap-2 text-lg font-bold text-[var(--theme-text)]">
                     {cat.name}
                     <span className="text-sm font-normal text-[var(--theme-text-muted)]">{cat.items.length}</span>
-                  </h3>
-                  <motion.ul
+                  </h2>
+                  <m.ul
                     initial="hidden"
                     whileInView="visible"
                     viewport={revealViewport}
@@ -413,9 +442,9 @@ export default function RestaurantDetailPage() {
                     className="grid gap-3 sm:grid-cols-2"
                   >
                     {cat.items.map(item => (
-                      <MenuItemCard key={item.id} item={item} restaurantId={displayRest.id} />
+                      <MenuItemCard key={item.id} item={item} blocked={blocked} onAdd={onAdd} />
                     ))}
-                  </motion.ul>
+                  </m.ul>
                 </section>
               ))
             )}
@@ -423,34 +452,43 @@ export default function RestaurantDetailPage() {
         </div>
       </div>
 
-      {/* Floating cart button */}
-      <AnimatePresence>
-        {totalItems > 0 && (
-          <motion.button
-            {...press}
-            type="button"
-            variants={floatUp}
-            initial="hidden"
-            animate="visible"
-            exit="exit"
-            onClick={() => setCartOpen(true)}
-            className={cn(
-              'fixed bottom-6 left-1/2 z-30 -translate-x-1/2',
-              'flex h-12 max-w-[calc(100vw-2rem)] items-center gap-3 rounded-full px-6',
-              'bg-orange-700 text-sm font-semibold text-white shadow-2xl shadow-orange-900/30 hover:bg-orange-800',
-              focusRing
-            )}
-          >
-            <ShoppingCart className="h-5 w-5 shrink-0" aria-hidden="true" />
-            <span className="whitespace-nowrap">{totalItems} item{totalItems > 1 ? 's' : ''}</span>
-            <span className="h-4 w-px bg-white/40" aria-hidden="true" />
-            <span className="whitespace-nowrap">View Cart</span>
-          </motion.button>
-        )}
-      </AnimatePresence>
+      <p role="status" aria-live="polite" className="sr-only">{announcement}</p>
+      <CartPill />
 
-      <CartDrawer isOpen={cartOpen} onClose={() => setCartOpen(false)} />
-      <Footer />
-    </>
+      {choosing && (
+        <ItemOptionsDialog
+          item={choosing}
+          onClose={() => setChoosing(null)}
+          onConfirm={(addons, quantity) => {
+            addToCart(choosing, addons, quantity)
+            setChoosing(null)
+          }}
+        />
+      )}
+
+      <AppDialog isOpen={conflict !== null} onClose={() => setConflict(null)} title="Start a new cart?">
+        <p className="text-sm text-[var(--theme-text-muted)]">
+          Your cart has items from {cartRestaurant?.name || 'another restaurant'}. Ordering from {restaurant.name} will empty it.
+        </p>
+        <div className="flex flex-col-reverse gap-2 sm:flex-row sm:justify-end">
+          <button type="button" onClick={() => setConflict(null)} className={cn('min-h-11 rounded-xl border border-[var(--theme-border)] px-5 text-sm font-semibold', focusRing)}>
+            Keep my cart
+          </button>
+          <button
+            type="button"
+            className={primaryButton}
+            onClick={() => {
+              if (conflict) {
+                  replace(cartInfo, conflict.item, conflict.quantity)
+                  announce(conflict.item.name)
+                }
+              setConflict(null)
+            }}
+          >
+            Start new cart
+          </button>
+        </div>
+      </AppDialog>
+    </Layout>
   )
 }

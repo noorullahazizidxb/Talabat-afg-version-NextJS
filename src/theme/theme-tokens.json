@@ -1,7 +1,7 @@
 {
   "version": 1,
   "updatedAt": "2026-10-27T00:00:00.000Z",
-  "activePresetId": "devminds-nocturne",
+  "activePresetId": "devminds-ember",
   "mode": "system",
   "presets": [
     {

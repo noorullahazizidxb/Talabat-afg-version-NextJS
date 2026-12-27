@@ -1,21 +1,12 @@
 'use client'
 
 import type { ReactNode } from 'react'
-import { AnimatePresence, motion } from 'framer-motion'
+import { AnimatePresence, m } from 'framer-motion'
 import { ArrowDownAZ, Clock, RotateCcw, Star, Truck, type LucideIcon } from 'lucide-react'
 import { cn } from '@/utils/theme'
 import { spring } from '@/utils/motion'
 
-export type SortKey = 'rating' | 'deliveryTime' | 'deliveryFee' | 'name'
-
-export interface RestaurantFilters {
-  cuisineSlug: string
-  freeDelivery: boolean
-  openNow: boolean
-  sortBy: SortKey
-}
-
-export const DEFAULT_FILTERS: RestaurantFilters = { cuisineSlug: '', freeDelivery: false, openNow: false, sortBy: 'rating' }
+import { DEFAULT_FILTERS, type RestaurantFilters, type SortKey } from '@/utils/restaurantFilters'
 
 export const countActiveFilters = (filters: RestaurantFilters) =>
   [filters.cuisineSlug !== '', filters.freeDelivery, filters.openNow, filters.sortBy !== DEFAULT_FILTERS.sortBy].filter(Boolean)
@@ -54,7 +45,7 @@ export function FilterChip({ active, group, onClick, children }: FilterChipProps
       )}
     >
       {active && (
-        <motion.span
+        <m.span
           layoutId={`${group}-chip`}
           transition={spring.layout}
           className="absolute inset-0 -z-10 rounded-full bg-orange-700 shadow-sm shadow-orange-900/20"
@@ -83,7 +74,7 @@ export default function FiltersPanel({ id, open, filters, onChange, onReset }: F
   return (
     <AnimatePresence initial={false}>
       {open && (
-        <motion.div
+        <m.div
           id={id}
           initial={{ height: 0, opacity: 0 }}
           animate={{ height: 'auto', opacity: 1 }}
@@ -117,7 +108,7 @@ export default function FiltersPanel({ id, open, filters, onChange, onReset }: F
               </div>
               <AnimatePresence>
                 {countActiveFilters(filters) > 0 && (
-                  <motion.button
+                  <m.button
                     type="button"
                     initial={{ opacity: 0, scale: 0.9 }}
                     animate={{ opacity: 1, scale: 1 }}
@@ -132,12 +123,12 @@ export default function FiltersPanel({ id, open, filters, onChange, onReset }: F
                   >
                     <RotateCcw className="h-3.5 w-3.5" aria-hidden="true" />
                     Reset
-                  </motion.button>
+                  </m.button>
                 )}
               </AnimatePresence>
             </div>
           </div>
-        </motion.div>
+        </m.div>
       )}
     </AnimatePresence>
   )

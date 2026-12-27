@@ -46,7 +46,7 @@ html {
 }
 
 @theme {
-  --font-sans: "Yekan", "Inter", "Segoe UI", sans-serif;
+  --font-sans: "Yekan", var(--font-inter, "Inter"), "Segoe UI", sans-serif;
   --font-display: "Fraunces", "Yekan", Georgia, serif;
   --font-mono: "Cascadia Mono", "Fira Code", monospace;
 
@@ -68,8 +68,9 @@ html {
   --color-primary-300: color-mix(in oklab, var(--theme-primary) 45%, white);
   --color-primary-400: color-mix(in oklab, var(--theme-primary) 62%, white);
   --color-primary-500: color-mix(in oklab, var(--theme-primary) 78%, white);
-  --color-primary-600: var(--theme-primary);
-  --color-primary-700: color-mix(in oklab, var(--theme-primary) 82%, black);
+  /* Filled controls carry white text, so these stay dark enough for WCAG AA. */
+  --color-primary-600: #c2410c;
+  --color-primary-700: #9a3412;
   --color-primary-900: color-mix(in oklab, var(--theme-primary) 62%, black);
 
   --color-secondary-600: var(--theme-secondary);
@@ -99,70 +100,31 @@ body {
   border-color: var(--theme-border);
 }
 
-
-.layout {
-  display: flex;
-  flex-direction: column;
-  min-height: 100vh;
+/* Honour reduced motion for CSS animation and scrolling, not just framer-motion. */
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+  }
 }
 
-.site-header {
-  display: flex;
-  justify-content: space-between;
-  align-items: center;
-  padding: 1rem 2rem;
-  background-color: #ffffff;
-  box-shadow: 0 2px 4px rgba(0, 0, 0, 0.1);
+/* Route progress: approaches the end without reaching it until the page arrives. */
+@keyframes route-progress {
+  from { transform: scaleX(0.05); }
+  to { transform: scaleX(0.9); }
 }
-
-.site-header .logo {
-  font-size: 1.5rem;
-  font-weight: bold;
-  color: #ff0000;
+.route-progress {
+  animation: route-progress 8s cubic-bezier(0.1, 0.7, 0.2, 1) forwards;
 }
-
-.site-header nav ul {
-  display: flex;
-  list-style: none;
-  gap: 1rem;
-}
-
-.site-footer {
-  background-color: #333;
-  color: white;
-  padding: 1rem;
-  text-align: center;
-}
-
-.home-container {
-  max-width: 1200px;
-  margin: 0 auto;
-  padding: 2rem;
-}
-
-.featured-sections {
-  display: flex;
-  gap: 1rem;
-}
-
-.section-card {
-  background-color: white;
-  border-radius: 8px;
-  box-shadow: 0 4px 6px rgba(0, 0, 0, 0.1);
-  overflow: hidden;
-  transition: transform 0.3s ease;
-}
-
-.section-card:hover {
-  transform: scale(1.05);
-}
-
-.section-card .card-image {
-  width: 100%;
-  height: 200px;
-  object-fit: cover;
-}
-
-.section-card .card-content {
-  padding: 1rem;
+@media (prefers-reduced-motion: reduce) {
+  .route-progress {
+    animation: none;
+    transform: none;
+  }
 }

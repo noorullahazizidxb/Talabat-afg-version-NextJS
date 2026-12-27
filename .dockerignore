@@ -8,3 +8,6 @@ Dockerfile*
 .vscode
 coverage
 *.log
+.env*
+docs
+tsconfig.tsbuildinfo

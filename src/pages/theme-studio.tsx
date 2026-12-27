@@ -4,6 +4,7 @@ import Head from 'next/head';
 import { useCallback, useMemo, useState } from 'react';
 
 import { useThemeTokens } from '@/theme/ThemeTokensProvider';
+import { useHydrated } from '@/hooks/useHydrated';
 import {
   EDITABLE_THEME_KEYS,
   ThemeCoreTokens,
@@ -18,11 +19,13 @@ function cap(s: string) {
   return s.charAt(0).toUpperCase() + s.slice(1);
 }
 
+/** Black or white, whichever reads better on `hex`; one of the two always reaches 4.5:1. */
 function contrastText(hex: string): string {
-  const r = parseInt(hex.slice(1, 3), 16);
-  const g = parseInt(hex.slice(3, 5), 16);
-  const b = parseInt(hex.slice(5, 7), 16);
-  return (r * 299 + g * 587 + b * 114) / 1000 > 128 ? '#111' : '#fff';
+  const [r, g, b] = [1, 3, 5].map((i) => {
+    const channel = parseInt(hex.slice(i, i + 2), 16) / 255;
+    return channel <= 0.04045 ? channel / 12.92 : ((channel + 0.055) / 1.055) ** 2.4;
+  });
+  return 0.2126 * r + 0.7152 * g + 0.0722 * b > 0.179 ? '#000' : '#fff';
 }
 
 // ─── sub-components ───────────────────────────────────────────────────────────
@@ -67,11 +70,11 @@ function PresetCard({
         ))}
       </div>
 
-      <p className="text-[11px] font-semibold uppercase tracking-widest opacity-60">
+      <p className="text-[11px] font-semibold uppercase tracking-widest opacity-80">
         {preset.inspiredBy}
       </p>
       <p className="mt-0.5 text-sm font-semibold leading-tight">{preset.name}</p>
-      <p className="mt-1 text-[11px] leading-snug opacity-60">{preset.description}</p>
+      <p className="mt-1 text-[11px] leading-snug opacity-80">{preset.description}</p>
 
       {/* brand gradient strip */}
       <div
@@ -124,7 +127,7 @@ function TokenRow({
           type="button"
           title="Copy hex value"
           onClick={handleCopy}
-          className="mt-0.5 block font-mono text-[11px] opacity-55 hover:opacity-100 transition-opacity text-left"
+          className="mt-0.5 block font-mono text-[11px] opacity-80 hover:opacity-100 transition-opacity text-left"
         >
           {copied ? '✓ copied' : value}
         </button>
@@ -154,7 +157,7 @@ function TokenGroup({
 }) {
   return (
     <section className="rounded-2xl border border-[var(--theme-border)] bg-[var(--theme-surface)] p-5">
-      <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest opacity-60">{title}</h3>
+      <h3 className="mb-3 text-sm font-semibold uppercase tracking-widest opacity-80">{title}</h3>
       <div className="grid gap-2 sm:grid-cols-2">
         {items.map((item) => (
           <TokenRow key={item.key} entry={item} value={tokens[item.key]} onChange={onChange} />
@@ -183,6 +186,7 @@ export default function ThemeStudioPage() {
     saveToFile,
   } = useThemeTokens();
 
+  const hydrated = useHydrated();
   const [status, setStatus] = useState('');
   const [tab, setTab] = useState<'presets' | 'tokens'>('presets');
 
@@ -228,6 +232,11 @@ export default function ThemeStudioPage() {
     }
   };
 
+  // The server can't know the visitor's theme, so the body is drawn in the browser only.
+  if (!hydrated) {
+    return <div className="min-h-screen" style={{ background: 'var(--theme-background)' }} aria-busy="true" />;
+  }
+
   return (
     <>
       <Head>
@@ -243,11 +252,11 @@ export default function ThemeStudioPage() {
           {/* ── header ── */}
           <header className="mb-8 flex flex-wrap items-end justify-between gap-4">
             <div>
-              <p className="text-xs font-semibold uppercase tracking-[0.18em] opacity-50">
+              <p className="text-xs font-semibold uppercase tracking-[0.18em] opacity-70">
                 Talabat AFG
               </p>
               <h1 className="mt-1 text-3xl font-bold">Theme Tokens Studio</h1>
-              <p className="mt-1 text-sm opacity-60">
+              <p className="mt-1 text-sm opacity-80">
                 Edit presets in real-time · Persist to file · Zero-FOUC bootstrap
               </p>
             </div>
@@ -264,7 +273,7 @@ export default function ThemeStudioPage() {
                     className={[
                       'px-3 py-1.5 font-medium transition-colors',
                       modePreference === m
-                        ? 'bg-[var(--theme-primary)] text-white'
+                        ? 'bg-orange-700 text-white'
                         : 'hover:bg-[var(--theme-surface-elevated)]',
                     ].join(' ')}
                   >
@@ -273,14 +282,14 @@ export default function ThemeStudioPage() {
                 ))}
               </div>
 
-              <button
+              {process.env.NODE_ENV === 'development' && <button
                 type="button"
                 onClick={handleSave}
                 disabled={isSaving}
-                className="rounded-lg bg-[var(--theme-primary)] px-4 py-1.5 text-sm font-semibold text-white transition-opacity disabled:opacity-60"
+                className="rounded-lg bg-orange-700 px-4 py-1.5 text-sm font-semibold text-white transition-opacity disabled:opacity-60"
               >
                 {isSaving ? 'Saving…' : 'Save to File'}
-              </button>
+              </button>}
               <button
                 type="button"
                 onClick={handleReload}
@@ -302,7 +311,7 @@ export default function ThemeStudioPage() {
           {status && (
             <p className="mb-4 rounded-lg bg-[var(--theme-surface)] px-4 py-2 text-sm font-medium border border-[var(--theme-border)]">
               {status}
-              {lastSavedAt && <span className="ml-3 opacity-50">Last saved: {lastSavedAt}</span>}
+              {lastSavedAt && <span className="ml-3 opacity-80">Last saved: {lastSavedAt}</span>}
             </p>
           )}
 
@@ -316,7 +325,7 @@ export default function ThemeStudioPage() {
                 className={[
                   'rounded-lg px-5 py-2 text-sm font-semibold transition-colors',
                   tab === t
-                    ? 'bg-[var(--theme-primary)] text-white shadow'
+                    ? 'bg-orange-700 text-white shadow'
                     : 'hover:bg-[var(--theme-surface-elevated)]',
                 ].join(' ')}
               >
@@ -330,7 +339,7 @@ export default function ThemeStudioPage() {
             <div className="grid gap-8 xl:grid-cols-[1fr_340px]">
               {/* preset grid */}
               <div>
-                <p className="mb-4 text-sm opacity-60">
+                <p className="mb-4 text-sm opacity-80">
                   {themeFile.presets.length} presets · click to activate
                 </p>
                 <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
@@ -364,7 +373,7 @@ export default function ThemeStudioPage() {
                   <span className="text-sm font-medium">
                     Editing <strong className="capitalize">{resolvedMode}</strong> mode tokens
                   </span>
-                  <span className="ml-auto text-xs opacity-50">
+                  <span className="ml-auto text-xs opacity-80">
                     Changes apply instantly · use Save to persist
                   </span>
                 </div>
@@ -392,7 +401,7 @@ function LivePreviewPanel({ tokens, presetName }: { tokens: ThemeCoreTokens; pre
       className="sticky top-6 h-fit rounded-2xl border border-[var(--theme-border)] p-5"
       style={{ background: tokens.surface, color: tokens.text }}
     >
-      <p className="text-xs font-semibold uppercase tracking-[0.14em] opacity-50">Live Preview</p>
+      <p className="text-xs font-semibold uppercase tracking-[0.14em] opacity-70">Live Preview</p>
       <h2 className="mt-1 text-lg font-bold leading-tight">{presetName || 'Active Preset'}</h2>
 
       {/* hero gradient */}
@@ -436,7 +445,7 @@ function LivePreviewPanel({ tokens, presetName }: { tokens: ThemeCoreTokens; pre
 
       {/* semantic badges */}
       <div className="mt-4 rounded-xl p-3" style={{ background: tokens.background }}>
-        <p className="mb-2 text-xs font-semibold opacity-60">Semantic States</p>
+        <p className="mb-2 text-xs font-semibold opacity-80">Semantic States</p>
         <div className="flex flex-wrap gap-2">
           {[
             { label: 'success', bg: tokens.success },
@@ -467,7 +476,7 @@ function LivePreviewPanel({ tokens, presetName }: { tokens: ThemeCoreTokens; pre
             style={{ background: bg, color: tokens.text, border: `1px solid ${tokens.border}` }}
           >
             <span className="font-medium">{label}</span>
-            <span className="font-mono opacity-55">{bg}</span>
+            <span className="font-mono opacity-80">{bg}</span>
           </div>
         ))}
       </div>

@@ -1,16 +1,6 @@
-import Footer from "@/components/Footer";
-import Header from "@/components/Header";
+import { Flower } from 'lucide-react'
+import ComingSoon from '@/components/ComingSoon'
 
-// pages/flowers.tsx
 export default function FlowersPage() {
-  return (
-    <>
-    <Header/>
-    <div className="container mx-auto px-4 py-8">
-      <h1 className="text-3xl font-bold mb-4">Flower Delivery</h1>
-      <p>Send flowers to your loved ones for any occasion.</p>
-    </div>
-    <Footer/>
-    </>
-  )
+  return <ComingSoon title="Flower delivery" icon={Flower} />
 }

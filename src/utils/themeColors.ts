@@ -108,15 +108,16 @@ export const getThemeColor = (
   const parts = colorPath.split('.');
   
   // Navigate through the themeColors object
-  let result: any = themeColors;
+  let result: unknown = themeColors;
   for (const part of parts) {
-    if (result[part] === undefined) {
+    const next = (result as Record<string, unknown>)[part];
+    if (next === undefined) {
       console.warn(`Theme color path "${colorPath}" is invalid`);
       return '';
     }
-    result = result[part];
+    result = next;
   }
-  
+
   // Return the color for the current theme mode
-  return result[mode] || result;
+  return (result as Record<string, string>)[mode] || (result as string);
 };
